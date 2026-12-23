@@ -1,7 +1,7 @@
 # Atlas Deal Intelligence
-**Moroccan M&A transaction comps & valuation benchmarks — built for analysts.**
+**Moroccan M&A deal intelligence & valuation research — built for analysts.**
 
-Atlas is a lightweight, source-traceable workspace for Moroccan M&A screening and valuation. It turns scattered disclosures into a structured comp set with auditable multiples, normalization rules, and exportable data.
+Atlas is a lightweight, source-traceable workspace for Moroccan M&A screening and valuation research. It turns public deal announcements into a structured event log and makes gaps in disclosure visible instead of filling them with estimates.
 
 ![Overview](docs/preview-overview.png)
 
@@ -18,17 +18,21 @@ Moroccan deal information is fragmented across exchange filings, AMMC documents,
 | ![Transactions](docs/preview-deals.png) | ![Public comps](docs/preview-public-comps.png) |
 
 ## What’s included (MVP)
-- **Transaction library** — searchable/filterable deal comps with EV/EBITDA and EV/Revenue.
-- **Valuation benchmarks** — median multiples by sector (derived from the dataset).
-- **Public market anchors** — real Casablanca Bourse-listed reference companies (links to live profiles).
+- **Transaction library** — searchable/filterable, source-linked public deal events.
+- **Valuation view** — calculates multiples only where data is disclosed; explicitly explains why bank EV/EBITDA is unavailable/not appropriate.
+- **Public market anchors** — real Casablanca Bourse-listed reference companies linked to the exchange equities page; prices and financials remain to be loaded.
 - **CSV export** — export the currently filtered dataset.
+- **Add transaction form** — create records with automatic EV/EBITDA and EV/Revenue calculations.
+- **Browser persistence** — user-entered records persist in local storage on this device; no account or backend required.
 - **Methodology & schema** — normalization rules and a suggested production record schema.
 - **Source-first design** — fields for source name/URL, confidence, and notes.
 
 ## Data quality / honesty
-The transaction rows shipped in `src/data/seed.js` are **anonymized sample comps** for demonstration. They are intentionally labeled and must be replaced with verified records before professional use.
+The initial deal set in `src/data/seed.js` contains **four source-backed public events**: Holmarcom’s Crédit du Maroc acquisition tranches, the Crédit du Maroc public offering, and the BMCI control acquisition. Each row links to an official Holmarcom release. Values not disclosed in those sources (including total consideration and bank EV/EBITDA) are left blank—not estimated.
 
-Public company names/tickers in the Public comps tab are **real Casablanca Bourse instruments** with links to their exchange profiles.
+The Public comps tab contains real Casablanca Bourse-listed company names/tickers, linked to the exchange equities page. It does **not** yet contain current market prices or calculated trading multiples.
+
+See [`docs/sources.md`](docs/sources.md) for the seed-source ledger and exactly which facts each announcement supports.
 
 ## Suggested production record schema
 | Field | Example | Purpose |
@@ -46,7 +50,7 @@ Public company names/tickers in the Public comps tab are **real Casablanca Bours
 | `sourceName` / `sourceUrl` / `sourcePage` | `AMMC filing / ... / p.12` | Audit trail |
 | `confidence` / `reviewer` / `notes` | `High / analyst / ...` | QA |
 
-See also: [`docs/data-schema.md`](docs/data-schema.md) and [`sample-data/deals.sample.csv`](sample-data/deals.sample.csv).
+See also: [`docs/data-schema.md`](docs/data-schema.md) and [`sample-data/deals.import-template.csv`](sample-data/deals.import-template.csv).
 
 ## Run locally
 ```bash
@@ -59,10 +63,13 @@ npm run build
 npm run preview
 ```
 
+## Persistence
+This MVP saves newly entered rows in browser `localStorage` on the current device. Source-backed seed events are read-only. There is no shared database, authentication, or cloud sync yet; do not enter confidential deal information.
+
 ## Project structure
 ```text
 src/
-  data/seed.js      # sample comps + public comp anchors (replace with verified data)
+  data/seed.js      # source-linked deal events + listed-company universe
   main.jsx          # UI
   styles.css        # design system
 docs/               # previews + schema notes
@@ -78,4 +85,4 @@ sample-data/        # CSV template for ingestion
 - [ ] Sector taxonomies and deal-type filters (OPA, private, carve-out, growth equity)
 
 ## Disclaimer
-This project is for research/product demonstration. It is **not** investment advice, and sample data is not a representation of real transactions. Always verify figures against primary sources.
+This project is for research/product demonstration. It is **not** investment advice. The initial transaction facts are linked to official company announcements, but total consideration and operating financials are not available in those sources. Verify all facts and dates against the linked primary documents before professional use.
