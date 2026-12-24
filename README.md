@@ -13,26 +13,28 @@ Moroccan deal information is fragmented across exchange filings, AMMC documents,
 - export a ready-to-use dataset.
 
 ## Product preview
-| Transactions library | Public comps |
+| Transactions library | Live CSE market data |
 |---|---|
-| ![Transactions](docs/preview-deals.png) | ![Public comps](docs/preview-public-comps.png) |
+| ![Transactions](docs/preview-deals.png) | ![Live market](docs/preview-public-comps.png) |
 
 ## What’s included (MVP)
 - **Transaction library** — searchable/filterable, source-linked public deal events.
 - **Valuation view** — calculates multiples only where data is disclosed; explicitly explains why bank EV/EBITDA is unavailable/not appropriate.
-- **Public market anchors** — real Casablanca Bourse-listed reference companies linked to the exchange equities page; prices and financials remain to be loaded.
+- **Live market tab** — pulls the exchange's current public equities/indices snapshot; shows last price, daily change, turnover, shares, market cap, sector and status. The app refreshes every five minutes and labels the exchange's 15-minute delay.
 - **CSV export** — export the currently filtered dataset.
 - **Add transaction form** — create records with automatic EV/EBITDA and EV/Revenue calculations.
-- **Browser persistence** — user-entered records persist in local storage on this device; no account or backend required.
+- **Browser persistence** — user-entered transaction records persist locally in this browser only; the live-market feed is provided by the small Node API server.
 - **Methodology & schema** — normalization rules and a suggested production record schema.
 - **Source-first design** — fields for source name/URL, confidence, and notes.
 
 ## Data quality / honesty
 The initial deal set in `src/data/seed.js` contains **four source-backed public events**: Holmarcom’s Crédit du Maroc acquisition tranches, the Crédit du Maroc public offering, and the BMCI control acquisition. Each row links to an official Holmarcom release. Values not disclosed in those sources (including total consideration and bank EV/EBITDA) are left blank—not estimated.
 
-The Public comps tab contains real Casablanca Bourse-listed company names/tickers, linked to the exchange equities page. It does **not** yet contain current market prices or calculated trading multiples.
+The **Live market** tab fetches the exchange's public page data through `/api/market`; the API caches for five minutes and the browser refreshes every five minutes. A manual refresh forces an upstream re-fetch. The exchange states that prices are delayed by at least 15 minutes. If the official pages are unavailable, the server uses the tested daily-close CSV in [`elouaragli/bourse-officielle`](https://github.com/elouaragli/bourse-officielle) as a personal-use fallback. That repo declares no license: this fallback is not for redistribution or commercial use, and no third-party data is stored in this repository.
 
-See [`docs/sources.md`](docs/sources.md) for the seed-source ledger and exactly which facts each announcement supports.
+The live quote feed includes price, daily change, turnover, traded shares, market capitalization, sector and trading status. It does **not** include the target financial statements needed for trading multiples. Listed-company multiples remain a separate next step. The live feed requires the Node API server; a static-only GitHub Pages deployment cannot fetch it.
+
+See [`docs/sources.md`](docs/sources.md) for the deal-source ledger and [`docs/market-data.md`](docs/market-data.md) for the tested feed, fallback and usage boundaries.
 
 ## Suggested production record schema
 | Field | Example | Purpose |
@@ -53,27 +55,33 @@ See [`docs/sources.md`](docs/sources.md) for the seed-source ledger and exactly 
 See also: [`docs/data-schema.md`](docs/data-schema.md) and [`sample-data/deals.import-template.csv`](sample-data/deals.import-template.csv).
 
 ## Run locally
+Requires Node.js 24+ and an internet connection for the market feed.
 ```bash
 npm install
 npm run dev
 ```
-Build:
+`npm run dev` starts the Vite UI and the market-data API. Open `http://127.0.0.1:5173`.
+
+Production build and local server:
 ```bash
 npm run build
-npm run preview
+npm start
 ```
+`npm start` serves the built site and `/api/market` together at `http://127.0.0.1:4173`. The server binds to localhost by default; keep it private unless you intentionally configure hosting and access controls.
 
 ## Persistence
-This MVP saves newly entered rows in browser `localStorage` on the current device. Source-backed seed events are read-only. There is no shared database, authentication, or cloud sync yet; do not enter confidential deal information.
+New transaction records are saved in browser `localStorage` on this device; seed events are read-only. There is no shared transaction database, authentication, or cloud sync. The market API caches its live snapshot in memory for five minutes and falls back to the last successful snapshot if sources fail. Do not enter confidential deal information.
 
 ## Project structure
 ```text
 src/
-  data/seed.js      # source-linked deal events + listed-company universe
-  main.jsx          # UI
+  data/seed.js      # source-linked deal events
+  main.jsx          # UI and five-minute browser refresh
   styles.css        # design system
-docs/               # previews + schema notes
-sample-data/        # CSV template for ingestion
+server.mjs           # CSE proxy, cache, GitHub CSV fallback, production static server
+vite.config.js       # dev/preview proxy to the API
+docs/                # previews, schema and source notes
+sample-data/         # CSV template for ingestion
 ```
 
 ## Roadmap (high-value next steps)
@@ -81,7 +89,8 @@ sample-data/        # CSV template for ingestion
 - [ ] PDF extraction with page-level citations (AMMC notes / filings)
 - [ ] EV bridge & EBITDA-adjustment worksheet per deal
 - [ ] Reviewer workflow (draft → verified) + audit log
-- [ ] Listed-company trading comps (market cap, net debt, LTM EBITDA)
+- [ ] Import dated annual-report financials and compute bank-appropriate P/B and P/E benchmarks
+- [ ] Add source-backed historical price series, corporate-action adjustments and quote-date alignment
 - [ ] Sector taxonomies and deal-type filters (OPA, private, carve-out, growth equity)
 
 ## Disclaimer

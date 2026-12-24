@@ -1,7 +1,7 @@
-import React, {useEffect, useMemo, useState} from 'react';
+import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {deals, publicComps} from './data/seed.js';
-import {BarChart3, Database, Download, Search, ArrowUpRight, ShieldCheck, BookOpen, Plus, ExternalLink, Filter, Building2} from 'lucide-react';
+import {BarChart3, Database, Download, Search, ArrowUpRight, ShieldCheck, BookOpen, Plus, ExternalLink, Filter, Building2, RefreshCw} from 'lucide-react';
 import './styles.css';
 
 const fmt=(n)=> (n===null||n===undefined||n==='') ? '—' : Number(n).toLocaleString('en-US');
@@ -20,9 +20,34 @@ function App(){
   const [q,setQ]=useState('');
   const [sector,setSector]=useState('All sectors');
   const [status,setStatus]=useState('All statuses');
+  const [marketData,setMarketData]=useState(null);
+  const [marketLoading,setMarketLoading]=useState(true);
+  const [marketError,setMarketError]=useState('');
+  const marketRefresh=useRef(null);
   const [showAdd,setShowAdd]=useState(false);
   const [items,setItems]=useState(()=>[...deals,...JSON.parse(localStorage.getItem('atlas-custom-deals')||'[]')]);
   useEffect(()=>localStorage.setItem('atlas-custom-deals',JSON.stringify(items.filter(d=>d.custom))),[items]);
+  useEffect(()=>{
+    let active=true, requestInFlight=false;
+    const loadMarket=async(force=false)=>{
+      if(requestInFlight)return;
+      requestInFlight=true;setMarketLoading(true);
+      try{
+        const response=await fetch(`/api/market${force?'?refresh=1':''}`,{cache:'no-store'});
+        const payload=await response.json();
+        if(!response.ok) throw new Error(payload?.error?.message||'Market feed unavailable');
+        if(active){setMarketData(payload);setMarketError('');}
+      }catch{
+        if(active) setMarketError('Could not refresh the Bourse feed. If a previous snapshot exists, it remains visible.');
+      }finally{requestInFlight=false;if(active)setMarketLoading(false);}
+    };
+    marketRefresh.current=loadMarket;
+    loadMarket(false);
+    const timer=window.setInterval(()=>loadMarket(false),5*60*1000);
+    const refreshOnReturn=()=>{if(document.visibilityState==='visible')loadMarket(false);};
+    document.addEventListener('visibilitychange',refreshOnReturn);
+    return()=>{active=false;marketRefresh.current=null;window.clearInterval(timer);document.removeEventListener('visibilitychange',refreshOnReturn);};
+  },[]);
   const addDeal=(form)=>{
     const parse=value=>value===''||value===undefined?null:Number(value);
     const revenueMADm=parse(form.revenueMADm), ebitdaMADm=parse(form.ebitdaMADm), evMADm=parse(form.evMADm);
@@ -39,17 +64,17 @@ function App(){
     <aside>
       <div className="brand"><div className="mark">A</div><div><strong>ATLAS</strong><span>DEAL INTELLIGENCE</span></div></div>
       <div className="workspace"><small>WORKSPACE</small><b>Morocco / M&A</b><span className="pill green">Source-tracked</span></div>
-      <nav>{[['overview','Overview',BarChart3],['deals','Transactions',Database],['valuation','Valuation',ArrowUpRight],['public','Public comps',Building2],['method','Methodology',BookOpen]].map(([id,label,Icon])=><button className={tab===id?'active':''} onClick={()=>setTab(id)} key={id}><Icon size={17}/>{label}</button>)}</nav>
+      <nav>{[['overview','Overview',BarChart3],['deals','Transactions',Database],['valuation','Valuation',ArrowUpRight],['public','Live market',Building2],['method','Methodology',BookOpen]].map(([id,label,Icon])=><button className={tab===id?'active':''} onClick={()=>setTab(id)} key={id}><Icon size={17}/>{label}</button>)}</nav>
       <div className="side-note"><ShieldCheck size={18}/><div><b>Production rule</b><p>Every record needs a source, date, and reviewer. Undisclosed deal metrics stay blank.</p></div></div>
     </aside>
     <main>
       <header>
-        <div><p className="eyebrow">MOROCCO M&A INTELLIGENCE · 2026</p><h1>{tab==='overview'?'A clearer view of Moroccan deals.':tab==='deals'?'Transaction library':tab==='valuation'?'Valuation benchmarks':tab==='public'?'Public-market comps':'Research methodology'}</h1><p className="sub">A focused workspace for screening, benchmarking, and documenting Moroccan M&A with auditable sources.</p></div>
+        <div><p className="eyebrow">MOROCCO M&A INTELLIGENCE · 2026</p><h1>{tab==='overview'?'A clearer view of Moroccan deals.':tab==='deals'?'Transaction library':tab==='valuation'?'Valuation benchmarks':tab==='public'?'Casablanca Stock Exchange live market':'Research methodology'}</h1><p className="sub">A focused workspace for screening, benchmarking, and documenting Moroccan M&A with auditable sources.</p></div>
         <button className="button dark" onClick={()=>setShowAdd(true)}><Plus size={16}/> Add transaction</button>
       </header>
 
       {tab==='overview'&&<><section className="hero"><div><p className="eyebrow gold">PRIVATE MARKETS / COMPS</p><h2>Turn fragmented disclosures into conviction.</h2><p>Build a defensible view of the market with clean comps, transparent calculations, and a provenance trail your team can audit.</p><button className="button light" onClick={()=>setTab('deals')}>Explore the library <ArrowUpRight size={16}/></button></div><div className="hero-art"><div className="orbit o1"></div><div className="orbit o2"></div><div className="hero-number">{items.length}<small>tracked records</small></div></div></section>
-      <div className="stats"><Stat label="Source-linked events" value={sourcedCount} delta={`${items.length} total records · review sources`}/><Stat label="BMCI block price" value={pricedDeal?`MAD ${fmtPrice(pricedDeal.sharePriceMAD)}`:'—'} delta="Per share · control premium included"/><Stat label="Crédit du Maroc OPV proceeds" value={proceedsDeal?`MAD ${(proceedsDeal.proceedsMADm/1000).toFixed(2)}bn`:'—'} delta="Public offering proceeds · 2024"/><Stat label="Source coverage" value={`${sourcedCount}/${items.length}`} delta="Linked to source documents"/></div>
+      <div className="stats"><Stat label="Source-linked events" value={sourcedCount} delta={`${items.length} total records · review sources`}/><Stat label="BMCI block price" value={pricedDeal?`MAD ${fmtPrice(pricedDeal.sharePriceMAD)}`:'—'} delta="Per share · control premium included"/><Stat label="Crédit du Maroc OPV proceeds" value={proceedsDeal?`MAD ${(proceedsDeal.proceedsMADm/1000).toFixed(2)}bn`:'—'} delta="Public offering proceeds · 2024"/><Stat label="CSE live equities" value={marketData?.stocks?.length??'—'} delta={marketData?`Official feed · ${marketData.stale?'cached':'auto-refresh 5m'}`:'Loading official feed'}/></div>
       <section className="grid two"><div className="panel"><div className="panel-head"><div><p className="eyebrow">LATEST ACTIVITY</p><h3>Deal library</h3></div><button className="text-btn" onClick={()=>setTab('deals')}>View all <ArrowUpRight size={14}/></button></div>{items.slice(0,4).map(d=><DealRow d={d} key={d.id}/>)}</div><div className="panel insight"><p className="eyebrow gold">ANALYST NOTE</p><h3>The edge is not more data. It is better evidence.</h3><p>Design the database around how a live deal team works: source discovery, normalization, comparable selection, and memo-ready output.</p><div className="quote">“A useful comp is a number with a provenance trail.”</div><ul className="check"><li><span></span>Store source URL + page/date</li><li><span></span>Keep reported vs normalized EBITDA</li><li><span></span>Track confidence and reviewer</li></ul></div></section></>}
 
       {tab==='deals'&&<><div className="toolbar"><div className="search"><Search size={17}/><input placeholder="Search target, buyer, sector, notes..." value={q} onChange={e=>setQ(e.target.value)}/></div><select value={sector} onChange={e=>setSector(e.target.value)}>{sectors.map(s=><option key={s}>{s}</option>)}</select><select value={status} onChange={e=>setStatus(e.target.value)}>{statuses.map(s=><option key={s}>{s}</option>)}</select><button className="button outline" onClick={()=>download('morocco-ma-deals.csv', toCsv(filtered))}><Download size={16}/> Export CSV</button></div>
@@ -58,7 +83,7 @@ function App(){
       <p className="footnote">Showing {filtered.length} of {items.length} records. CSV export includes the current filter result.</p></>}
 
       {tab==='valuation'&&<Valuation deals={items}/>} 
-      {tab==='public'&&<PublicComps/>}
+      {tab==='public'&&<PublicComps market={marketData} loading={marketLoading} error={marketError} onRefresh={()=>marketRefresh.current?.(true)}/> }
       {tab==='method'&&<Method/>}
       {showAdd&&<DealForm onClose={()=>setShowAdd(false)} onSave={addDeal}/>}
     </main>
@@ -90,11 +115,29 @@ function Valuation({deals}){
   </section>;
 }
 
-function PublicComps(){
-  return <section className="panel">
-    <div className="panel-head"><div><p className="eyebrow">PUBLIC MARKET ANCHORS</p><h3>Casablanca Bourse reference list</h3></div><a className="text-btn" href="https://www.casablanca-bourse.com/en/live-market/indices" target="_blank" rel="noreferrer">Live indices <ExternalLink size={14}/></a></div>
-    <p className="sub" style={{marginBottom:16}}>Real listed names to anchor valuation work. Plug in market cap, net debt, revenue and EBITDA from filings to compute trading multiples.</p>
-    <div className="table-wrap"><table><thead><tr><th>Ticker</th><th>Company</th><th>Sector</th><th>Use in analysis</th><th>Source</th></tr></thead><tbody>{publicComps.map(c=><tr key={c.ticker}><td className="mono"><b>{c.ticker}</b></td><td>{c.name}</td><td>{c.sector}</td><td className="muted">{c.note}</td><td><a className="link" href={c.source} target="_blank" rel="noreferrer">Browse equities <ExternalLink size={12}/></a></td></tr>)}</tbody></table></div>
+function PublicComps({market,loading,error,onRefresh}){
+  const [query,setQuery]=useState('');
+  const [sector,setSector]=useState('All sectors');
+  const liveRows=market?.stocks||[];
+  const fallbacks=publicComps.map(c=>({symbol:c.ticker,name:c.name,sector:c.sector,status:'Reference only',lastPriceMAD:null,changePct:null,turnoverMAD:null,sharesTraded:null,marketCapMAD:null}));
+  const rows=(liveRows.length?liveRows:fallbacks).filter(q=>(sector==='All sectors'||q.sector===sector)&&`${q.symbol} ${q.name} ${q.sector} ${q.status}`.toLowerCase().includes(query.toLowerCase())).sort((a,b)=>a.symbol.localeCompare(b.symbol));
+  const sectors=['All sectors',...Array.from(new Set((liveRows.length?liveRows:fallbacks).map(q=>q.sector).filter(Boolean))).sort()];
+  const mad=value=>value===null||value===undefined?'—':`MAD ${Number(value).toLocaleString('en-US',{maximumFractionDigits:2})}`;
+  const refreshed=market?.fetchedAt?new Date(market.fetchedAt).toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'}):null;
+  const statusText=status=>status==='T'?'Traded':status==='NT'?'Not traded':status==='S'?'Suspended':status||'—';
+  return <section>
+    <div className="market-heading"><div><p className="eyebrow">LIVE MARKET SNAPSHOT</p><h3>Casablanca Bourse equities</h3><p className="sub">Public price and turnover snapshot. Source and delay are shown below; no trading recommendations.</p></div><button className="button outline" onClick={onRefresh} disabled={loading}><RefreshCw size={15} className={loading?'spin':''}/>{loading?'Refreshing…':'Refresh now'}</button></div>
+    <div className="market-meta"><span className="feed-dot"/><b>{!market?(loading?'Connecting…':'Unavailable'):market.session?.status==='open'?'Session open':'Session closed'}</b><span>Session date {market?.quoteDate||market?.session?.date||'—'}</span><span>Source: {market?.source?.stocksUrl?<a href={market.source.stocksUrl} target="_blank" rel="noreferrer">{market.source.name}</a>:(market?.source?.name||'—')}</span><span>Retrieved {refreshed||'—'}</span><span>{market?.source?.quoteDelayLabel||'Quotes delayed at least 15 minutes'}</span><span>Auto-refresh every 5 minutes</span></div>
+    {error&&<div className="notice"><ShieldCheck size={17}/><span><b>Feed refresh issue.</b> {error}{market?.stale?' Showing the last successful snapshot.':''}</span></div>}
+    {market?.source?.mode==='github-daily-mirror'&&<div className="notice"><ShieldCheck size={17}/><span><b>Personal-use fallback is active.</b> The official live page is unavailable, so this is a daily-close CSV snapshot from a GitHub mirror with no declared license. Not for redistribution or commercial use; see <a href={market.source.stocksUrl} target="_blank" rel="noreferrer">the source file</a>.</span></div>}
+    {market?.stale&&<div className="notice"><ShieldCheck size={17}/><span><b>Cached snapshot.</b> Latest successful source pull was {refreshed}; refresh will retry automatically.</span></div>}
+    {!market&&loading&&<div className="notice"><RefreshCw size={17} className="spin"/><span>Fetching the latest public snapshot from the Casablanca Bourse…</span></div>}
+    {!!market?.indices?.length&&<div className="market-index-grid">{market.indices.map(index=><div className="market-index" key={index.code}><span>{index.name}</span><strong>{index.value===null?'—':Number(index.value).toLocaleString('en-US',{maximumFractionDigits:2})}</strong><small className={index.changePct>0?'positive':index.changePct<0?'negative':''}>{index.changePct===null?'—':`${index.changePct>0?'+':''}${index.changePct.toFixed(2)}% today`} · YTD {index.yearToDatePct===null?'—':`${index.yearToDatePct>0?'+':''}${index.yearToDatePct.toFixed(2)}%`}</small></div>)}</div>}
+    {!market&&error&&<div className="notice"><span>Reference universe is shown below; live prices will appear once the source responds.</span></div>}
+    <div className="toolbar market-toolbar"><div className="search"><Search size={17}/><input placeholder="Search ticker, company or sector…" value={query} onChange={e=>setQuery(e.target.value)}/></div><select value={sector} onChange={e=>setSector(e.target.value)}>{sectors.map(s=><option key={s}>{s}</option>)}</select><span className="row-count">{market?`${rows.length} of ${liveRows.length} equities`:`${rows.length} reference names`}</span></div>
+    <div className="notice market-disclaimer"><ShieldCheck size={17}/><span><b>Source and limits.</b> {market?.source?.disclaimer||'Reference names only; live values are not loaded.'} Market cap and turnover are exchange-displayed fields, not financial-statement metrics. This feed does not provide historical valuation multiples.</span></div>
+    <div className="table-wrap"><table className="market-table"><thead><tr><th>Ticker</th><th>Company</th><th>Sector</th><th>Status</th><th>Last price</th><th>Day change</th><th>Turnover</th><th>Shares</th><th>Market cap</th></tr></thead><tbody>{rows.map(q=><tr key={q.symbol}><td className="mono"><b>{q.symbol}</b></td><td><b>{q.name}</b><small>{q.compartment||'Casablanca Bourse'}</small></td><td>{q.sector||'—'}</td><td><span className={'pill '+(q.status==='T'?'green':q.status==='S'?'amber':'muted')}>{statusText(q.status)}</span></td><td className="mono">{mad(q.lastPriceMAD)}</td><td className={'mono '+(q.changePct>0?'positive':q.changePct<0?'negative':'')}>{q.changePct===null||q.changePct===undefined?'—':`${q.changePct>0?'+':''}${Number(q.changePct).toFixed(2)}%`}</td><td className="mono">{mad(q.turnoverMAD)}</td><td className="mono">{q.sharesTraded===null||q.sharesTraded===undefined?'—':Number(q.sharesTraded).toLocaleString('en-US')}</td><td className="mono">{q.marketCapMAD===null||q.marketCapMAD===undefined?'—':mad(q.marketCapMAD)}</td></tr>)}</tbody></table></div>
+    <p className="footnote">{market?.source?.mode==='github-daily-mirror'?'Fallback quotes are daily closing values from the latest mirror session.':'Quote values refresh from the official CSE page through a five-minute server cache.'} The company sheet includes suspended and untraded instruments; those rows are not active market quotes.</p>
   </section>;
 }
 

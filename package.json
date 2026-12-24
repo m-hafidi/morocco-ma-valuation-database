@@ -1,8 +1,23 @@
 {
   "name": "morocco-ma-valuation-database",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
-  "scripts": { "dev": "vite", "build": "vite build", "preview": "vite preview" },
-  "dependencies": { "@vitejs/plugin-react": "latest", "vite": "latest", "react": "latest", "react-dom": "latest", "lucide-react": "latest" }
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "dev": "concurrently -k -n API,WEB \"node --use-system-ca server.mjs\" \"vite\"",
+    "build": "vite build",
+    "preview": "concurrently -k -n API,PREVIEW \"node --use-system-ca server.mjs\" \"vite preview\"",
+    "start": "node --use-system-ca server.mjs --serve"
+  },
+  "dependencies": {
+    "@vitejs/plugin-react": "latest",
+    "lucide-react": "latest",
+    "react": "latest",
+    "react-dom": "latest",
+    "vite": "latest"
+  },
+  "devDependencies": {
+    "concurrently": "^10.1.0"
+  }
 }
